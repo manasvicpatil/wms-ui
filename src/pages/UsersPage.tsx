@@ -28,6 +28,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ApiError, api } from '../api'
 import { roleLabel, useAuth } from '../auth'
 import { formatDateTime } from '../format'
+import PageHeader from '../components/PageHeader'
+import { Avatar, Box } from '@mui/material'
 import type { Role, User } from '../types'
 
 type ManagedRole = Exclude<Role, 'admin'>
@@ -207,15 +209,16 @@ export default function UsersPage() {
   }
 
   return (
-    <Stack spacing={2}>
-      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-        <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
-          User administration
-        </Typography>
-        <Button variant="contained" startIcon={<PersonAddIcon />} onClick={() => setCreateOpen(true)}>
-          Create user
-        </Button>
-      </Stack>
+    <Stack spacing={2.5}>
+      <PageHeader
+        title="Users"
+        subtitle="Create auditor and technician accounts, change roles, reset passwords and remove access."
+        actions={
+          <Button variant="contained" startIcon={<PersonAddIcon />} onClick={() => setCreateOpen(true)} sx={{ flexGrow: { xs: 1, sm: 0 } }}>
+            Create user
+          </Button>
+        }
+      />
       {error && (
         <Alert severity="error" onClose={() => setError(null)}>
           {error}
@@ -242,7 +245,14 @@ export default function UsersPage() {
                     const locked = u.role === 'admin' || u.id === me?.id
                     return (
                       <TableRow key={u.id} data-testid={`user-row-${u.username}`}>
-                        <TableCell sx={{ fontWeight: 600 }}>{u.username}</TableCell>
+                        <TableCell>
+                          <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
+                            <Avatar sx={{ width: 30, height: 30, fontSize: 12, fontWeight: 700, bgcolor: u.role === 'admin' ? 'primary.main' : u.role === 'auditor' ? 'secondary.main' : '#a1a1aa' }}>
+                              {u.username.replace(/^demo_/, '').slice(0, 2).toUpperCase()}
+                            </Avatar>
+                            <Box sx={{ fontWeight: 600 }}>{u.username}</Box>
+                          </Stack>
+                        </TableCell>
                         <TableCell>
                           {locked ? (
                             roleLabel[u.role]

@@ -24,7 +24,7 @@ test.describe('Warehouse map', () => {
     const state = await warehouse(techApi)
     await expect(map.locator('[data-state="occupied"]')).toHaveCount(state.summary.occupied)
     await expect(map.locator('[data-state="free"]')).toHaveCount(state.summary.free)
-    await expect(page.getByTestId('summary-occupied')).toHaveText(`Occupied: ${state.summary.occupied}`)
+    await expect(page.getByTestId('summary-occupied')).toHaveText(String(state.summary.occupied))
     // Text label, not only colour, conveys state.
     const firstOccupied = state.locations.find((l) => l.occupied)
     if (firstOccupied) await expect(page.getByTestId(`location-${firstOccupied.code}`)).toContainText('Occupied')
@@ -153,10 +153,17 @@ test('map is usable on a phone-sized screen', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   const page = await context.newPage()
   await loginUI(page, 'technician')
-  await expect(page.getByTestId('location-E5')).toBeInViewport({ ratio: 0.5 })
+  // Whole grid fits the phone width: the far-right column is fully on screen once scrolled to.
+  const e5 = page.getByTestId('location-E5')
+  await e5.scrollIntoViewIfNeeded()
+  await expect(e5).toBeInViewport({ ratio: 1 })
+  await expect(page.getByTestId('location-A1')).toBeVisible()
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(1)
-  await page.getByRole('button', { name: 'Load pallet' }).click()
+  // Selecting a cell brings its details panel into view.
+  await e5.click()
+  await expect(page.getByTestId('location-panel')).toBeInViewport()
+  await page.getByRole('button', { name: 'Load pallet', exact: true }).click()
   await expect(page.getByRole('dialog').getByLabel('Pallet number')).toBeVisible()
   await context.close()
 })

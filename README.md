@@ -1,4 +1,4 @@
-# Warehouse Management System
+# Gridhouse — Warehouse Management System
 
 A small warehouse management application: a 5×5 floor (A1 transfer point + 24
 storage locations), pallet load/unload by technicians, a read-only auditor
@@ -14,12 +14,20 @@ management.
 | Design | [DESIGN.md](./DESIGN.md) |
 | AI usage | [AI_USAGE.md](./AI_USAGE.md) |
 
-**Stack:** React 19 + TypeScript + Vite, Material UI, Recharts, React Router ·
+**Stack:** React 19 + TypeScript + Vite, Material UI (custom frosted-glass theme), Recharts, React Router, Geist font (bundled via Fontsource, no external font requests) ·
 Django 5.1 + Django REST Framework · SQLite (local) / PostgreSQL (hosted) ·
 Playwright (Chromium).
 
 **Demo usernames:** `demo_admin`, `demo_auditor`, `demo_technician`. Hosted
 passwords are submitted separately and are not stored anywhere in either repo.
+
+## UI design
+
+Neutral black / white / gray palette with a single indigo accent and frosted-glass surfaces
+(`src/theme.ts`, `src/index.css`). Green and red are reserved for free and occupied locations, as the
+brief requires, and every tile also shows a text label and a symbol so state never depends on colour
+alone. Logo and favicon are an original SVG mark (a 2×2 slice of the floor grid; the accent tile is the
+transfer point). Layout is responsive from 360 px phones to wide desktops.
 
 ## Runtimes
 
@@ -90,7 +98,7 @@ suite exits non-zero on any failure and needs no input.
 | Spec | Scenarios |
 | --- | --- |
 | `auth-and-roles` | wrong password; per-role navigation and Load button; auditor blocked from `/users` in UI **and** from load/users in the API (state unchanged); technician blocked from dashboard (UI + API); unauthenticated API → 401, `/health/` public |
-| `warehouse-operations` | 25 cells, legend, A1 marked transfer, cell counts equal API summary, text labels besides colour; pallet details on select (auditor has no Unload); full load-through-dialog → toast, cell turns occupied, server state + attribution checked → unload with confirmation → cell free, shuttle last task updated; client validation (bad barcode / qty 0 / no location) and server-side duplicate pallet rejection with no state change; **stale unload** refused after another session swapped the pallet; **cross-session update visible within 5 s**; phone viewport has no horizontal overflow and dialog is usable |
+| `warehouse-operations` | 25 cells, legend, A1 marked transfer, cell counts equal API summary, text labels besides colour; pallet details on select (auditor has no Unload); full load-through-dialog → toast, cell turns occupied, server state + attribution checked → unload with confirmation → cell free, shuttle last task updated; client validation (bad barcode / qty 0 / no location) and server-side duplicate pallet rejection with no state change; **stale unload** refused after another session swapped the pallet; **cross-session update visible within 5 s**; phone viewport: whole grid fits the screen width, selecting a cell scrolls its details into view, Load dialog is usable |
 | `dashboard-shuttle-users` | dashboard counts equal live state, 7 history rows, today's row is live; shuttle page shows DB values; admin creates technician (weak password rejected first), new user signs in elsewhere, admin removes access → open session is kicked to login and login returns 401 |
 
 **Data preparation and repeatability.** Tests never rely on fixed pallet
@@ -100,8 +108,8 @@ seeded stock is left as it was and the suite can be re-run against the same
 database. Users created by tests get unique names (they stay, deactivated).
 
 **Recorded result** (2026-11-29, Chromium headless shell 159, local SQLite):
-**15 passed, 0 failed, 0 skipped, 0 flaky** — ran three consecutive times against the same
-database. The JSON report of the final run is committed at
+**15 passed, 0 failed, 0 skipped, 0 flaky** — ran repeatedly against the same database, including
+after the UI redesign. The JSON report of the final run is committed at
 [`docs/test-results/playwright-results.json`](./docs/test-results/playwright-results.json).
 During development the suite caught one real bug (a cleared server error masked
 client-side validation in the Load dialog); it is fixed.

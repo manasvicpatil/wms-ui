@@ -18,20 +18,30 @@ import {
 import { useEffect, useState, type ReactNode } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../api'
+import PageHeader, { LiveBadge } from '../components/PageHeader'
+import { tokens } from '../theme'
 import { formatDateTime, formatDay } from '../format'
 import type { Pallet } from '../types'
 import { usePolling } from '../usePolling'
 
-function Stat({ label, value, testId, color }: { label: string; value: ReactNode; testId: string; color?: string }) {
+function Stat({ label, value, testId, color, hint }: { label: string; value: ReactNode; testId: string; color?: string; hint?: string }) {
   return (
     <Card>
       <CardContent>
-        <Typography variant="body2" color="text.secondary">
-          {label}
-        </Typography>
-        <Typography variant="h4" sx={{ fontWeight: 700, color }} data-testid={testId}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          {color && <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: color }} />}
+          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+            {label}
+          </Typography>
+        </Stack>
+        <Typography sx={{ fontSize: { xs: 26, sm: 34 }, fontWeight: 650, letterSpacing: '-0.035em', mt: 0.5 }} data-testid={testId}>
           {value}
         </Typography>
+        {hint && (
+          <Typography variant="caption" color="text.secondary">
+            {hint}
+          </Typography>
+        )}
       </CardContent>
     </Card>
   )
@@ -41,7 +51,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card>
       <CardContent>
-        <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
+        <Typography variant="subtitle1" component="h2" sx={{ mb: 1.5, fontWeight: 650, letterSpacing: '-0.015em' }}>
           {title}
         </Typography>
         {children}
@@ -114,38 +124,55 @@ function Inventory() {
 }
 
 export default function DashboardPage() {
-  const { data, error } = usePolling(api.dashboard, 5000)
-  if (!data && !error) return <LinearProgress aria-label="Loading dashboard" />
-  if (!data) return <Alert severity="error">{error?.message}</Alert>
+  const { data, error, lastUpdated } = usePolling(api.dashboard, 5000)
+  const header = (
+    <PageHeader
+      title="Dashboard"
+      subtitle="Read-only audit view: current occupancy, seven-day history and pallet inventory."
+      actions={<LiveBadge updated={lastUpdated} stale={!!error} />}
+    />
+  )
+  if (!data && !error)
+    return (
+      <Stack spacing={2.5}>
+        {header}
+        <LinearProgress aria-label="Loading dashboard" />
+      </Stack>
+    )
+  if (!data)
+    return (
+      <Stack spacing={2.5}>
+        {header}
+        <Alert severity="error">{error?.message}</Alert>
+      </Stack>
+    )
 
   const chartData = data.history.map((h) => ({ ...h, label: h.is_live ? `${formatDay(h.date)} (now)` : formatDay(h.date) }))
   const c = data.current
 
   return (
-    <Stack spacing={2}>
-      <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
-        Auditor dashboard
-      </Typography>
+    <Stack spacing={2.5}>
+      {header}
       {error && <Alert severity="warning">Live updates paused: {error.message}</Alert>}
 
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, 1fr)' } }}>
-        <Stat label="Occupied locations" value={c.occupied} testId="stat-occupied" color="#b91c1c" />
-        <Stat label="Free locations" value={c.free} testId="stat-free" color="#15803d" />
-        <Stat label="Utilization" value={`${c.utilization_percent}%`} testId="stat-utilization" />
-        <Stat label="Units in stock" value={c.total_units.toLocaleString()} testId="stat-units" />
+        <Stat label="Occupied locations" value={c.occupied} testId="stat-occupied" color={tokens.occupied.solid} hint={`of ${c.capacity} storage`} />
+        <Stat label="Free locations" value={c.free} testId="stat-free" color={tokens.free.solid} hint="ready to receive" />
+        <Stat label="Utilization" value={`${c.utilization_percent}%`} testId="stat-utilization" color={tokens.accent} hint="A1 excluded" />
+        <Stat label="Units in stock" value={c.total_units.toLocaleString()} testId="stat-units" color="#a1a1aa" hint={`${c.distinct_products} products`} />
       </Box>
 
       <Section title="Occupancy — last 7 days">
         <Box sx={{ width: '100%', height: 300 }} data-testid="history-chart">
           <ResponsiveContainer>
             <BarChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} angle={-20} textAnchor="end" height={50} />
-              <YAxis domain={[0, c.capacity]} allowDecimals={false} />
-              <Tooltip />
-              <Legend />
-              <Bar dataKey="occupied" name="Occupied" stackId="a" fill="#dc2626" />
-              <Bar dataKey="free" name="Free" stackId="a" fill="#16a34a" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(10,10,11,0.08)" />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#71717a" }} interval={0} angle={-20} textAnchor="end" height={50} axisLine={false} tickLine={false} />
+              <YAxis domain={[0, c.capacity]} allowDecimals={false} tick={{ fontSize: 11, fill: "#71717a" }} axisLine={false} tickLine={false} />
+              <Tooltip cursor={{ fill: "rgba(10,10,11,0.04)" }} contentStyle={{ borderRadius: 12, border: "1px solid rgba(15,15,20,0.08)", background: "rgba(255,255,255,0.92)", backdropFilter: "blur(10px)" }} />
+              <Legend iconType="circle" wrapperStyle={{ fontSize: 13 }} />
+              <Bar dataKey="occupied" name="Occupied" stackId="a" fill={tokens.occupied.solid} />
+              <Bar dataKey="free" name="Free" stackId="a" fill={tokens.free.solid} fillOpacity={0.55} radius={[8, 8, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </Box>
@@ -195,7 +222,7 @@ export default function DashboardPage() {
                   variant="determinate"
                   value={(r.occupied / r.capacity) * 100}
                   color="error"
-                  sx={{ height: 8, borderRadius: 4 }}
+                  sx={{ height: 8, mt: 0.5 }}
                 />
               </Box>
             ))}
@@ -244,12 +271,17 @@ export default function DashboardPage() {
                 {data.recent_movements.map((m) => (
                   <TableRow key={m.id}>
                     <TableCell>
-                      <Chip size="small" label={m.kind === 'load' ? 'Load' : 'Unload'} color={m.kind === 'load' ? 'primary' : 'default'} />
+                      <Chip size="small" label={m.kind === 'load' ? 'Load' : 'Unload'} sx={m.kind === 'load' ? { bgcolor: 'rgba(91,91,240,0.12)', color: 'secondary.main' } : { bgcolor: 'rgba(10,10,11,0.06)' }} />
                     </TableCell>
-                    <TableCell>
-                      {m.pallet_number} {m.kind === 'load' ? `A1 → ${m.location_code}` : `${m.location_code} → A1`}
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      <Box component="span" sx={{ fontFamily: tokens.mono, fontSize: 12.5 }}>
+                        {m.pallet_number}
+                      </Box>
+                      <Box component="span" sx={{ color: 'text.secondary', ml: 1 }}>
+                        {m.kind === 'load' ? `A1 → ${m.location_code}` : `${m.location_code} → A1`}
+                      </Box>
                     </TableCell>
-                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{m.performed_by ?? '—'}</TableCell>
+                    <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{m.performed_by ?? '—'}</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(m.performed_at)}</TableCell>
                   </TableRow>
                 ))}
