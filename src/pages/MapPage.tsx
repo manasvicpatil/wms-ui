@@ -2,6 +2,8 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import CallReceivedRoundedIcon from '@mui/icons-material/CallReceivedRounded'
 import NorthEastRoundedIcon from '@mui/icons-material/NorthEastRounded'
 import OutboxRoundedIcon from '@mui/icons-material/OutboxRounded'
+import PauseCircleRoundedIcon from '@mui/icons-material/PauseCircleRounded'
+import PlayCircleRoundedIcon from '@mui/icons-material/PlayCircleRounded'
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
 import TouchAppRoundedIcon from '@mui/icons-material/TouchAppRounded'
 import {
@@ -22,6 +24,7 @@ import {
 import { useMemo, useState } from 'react'
 import { api } from '../api'
 import { can, useAuth } from '../auth'
+import HoldDialog from '../components/HoldDialog'
 import LoadDialog from '../components/LoadDialog'
 import PageHeader, { LiveBadge } from '../components/PageHeader'
 import PalletDetails from '../components/PalletDetails'
@@ -29,7 +32,7 @@ import UnloadDialog from '../components/UnloadDialog'
 import WarehouseMap, { Legend } from '../components/WarehouseMap'
 import { formatDateTime } from '../format'
 import { tokens } from '../theme'
-import type { Pallet } from '../types'
+import type { LocationState, Pallet } from '../types'
 import { usePolling } from '../usePolling'
 
 export const POLL_MS = 3000
@@ -53,7 +56,7 @@ function Metric({ label, value, color, testId }: { label: string; value: string;
 }
 
 function RecentActivity() {
-  const { data } = usePolling(() => api.movements(6), 5000)
+  const { data } = usePolling(() => api.movements({ limit: 6 }), 5000)
   return (
     <Card>
       <CardContent>
@@ -111,10 +114,11 @@ export default function MapPage() {
   const [loadTarget, setLoadTarget] = useState<string | null>(null)
   const [unloadPallet, setUnloadPallet] = useState<Pallet | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [holdTarget, setHoldTarget] = useState<{ location: LocationState; mode: 'hold' | 'release' } | null>(null)
 
   const selected = useMemo(() => data?.locations.find((l) => l.code === selectedCode) ?? null, [data, selectedCode])
   const freeLocations = useMemo(
-    () => data?.locations.filter((l) => l.kind === 'storage' && !l.occupied).map((l) => l.code) ?? [],
+    () => data?.locations.filter((l) => l.state === 'free').map((l) => l.code) ?? [],
     [data],
   )
   const utilization = data ? Math.round((data.summary.occupied / data.summary.capacity) * 100) : 0
@@ -177,8 +181,8 @@ export default function MapPage() {
           <Box sx={{ display: 'grid', gap: { xs: 1, sm: 1.5 }, gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }} data-testid="summary">
             <Metric label="Occupied" value={String(data.summary.occupied)} color={tokens.occupied.solid} testId="summary-occupied" />
             <Metric label="Free" value={String(data.summary.free)} color={tokens.free.solid} testId="summary-free" />
+            <Metric label="On hold" value={String(data.summary.on_hold)} color={tokens.hold.solid} testId="summary-on-hold" />
             <Metric label="Utilization" value={`${utilization}%`} color={tokens.accent} />
-            <Metric label="Capacity" value={String(data.summary.capacity)} color="#a1a1aa" />
           </Box>
 
           <Box
@@ -249,6 +253,42 @@ export default function MapPage() {
                       </Typography>
                     </Stack>
                   )}
+                  {selected?.state === 'on_hold' && selected.hold && (
+                    <Stack spacing={2}>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                        <Typography variant="h6">{selected.code}</Typography>
+                        <Chip
+                          size="small"
+                          label="On hold"
+                          sx={{ bgcolor: tokens.hold.bg, color: tokens.hold.text, border: `1px solid ${tokens.hold.border}` }}
+                        />
+                      </Stack>
+                      <Box
+                        data-testid="hold-details"
+                        sx={{ p: 1.75, borderRadius: '14px', bgcolor: 'rgba(245,184,0,0.12)', border: `1px solid ${tokens.hold.border}` }}
+                      >
+                        <Typography variant="caption" sx={{ color: tokens.hold.text, fontWeight: 600 }}>
+                          Reason
+                        </Typography>
+                        <Typography sx={{ fontWeight: 600, mb: 1 }}>{selected.hold.reason}</Typography>
+                        <Typography variant="caption" color="text.secondary" component="div">
+                          Placed by {selected.hold.placed_by ?? '—'} · {formatDateTime(selected.hold.placed_at)}
+                        </Typography>
+                      </Box>
+                      <Typography variant="body2" color="text.secondary">
+                        This location cannot receive pallets until the hold is released.
+                      </Typography>
+                      {canOperate && (
+                        <Button
+                          variant="contained"
+                          startIcon={<PlayCircleRoundedIcon />}
+                          onClick={() => setHoldTarget({ location: selected, mode: 'release' })}
+                        >
+                          Release hold
+                        </Button>
+                      )}
+                    </Stack>
+                  )}
                   {selected?.kind === 'storage' && selected.pallet && (
                     <Stack spacing={2}>
                       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -267,7 +307,7 @@ export default function MapPage() {
                       )}
                     </Stack>
                   )}
-                  {selected?.kind === 'storage' && !selected.pallet && (
+                  {selected?.state === 'free' && (
                     <Stack spacing={2}>
                       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                         <Typography variant="h6">{selected.code}</Typography>
@@ -278,19 +318,29 @@ export default function MapPage() {
                         />
                       </Stack>
                       <Typography variant="body2" color="text.secondary">
-                        This storage location is empty and ready to receive a pallet.
+                        This storage location is empty and ready to receive a pallet. If it can't be used (damage,
+                        inspection, cleaning), put it on hold.
                       </Typography>
                       {canOperate && (
-                        <Button
-                          variant="contained"
-                          startIcon={<AddRoundedIcon />}
-                          onClick={() => {
-                            setLoadTarget(selected.code)
-                            setLoadOpen(true)
-                          }}
-                        >
-                          Load pallet to {selected.code}
-                        </Button>
+                        <Stack spacing={1}>
+                          <Button
+                            variant="contained"
+                            startIcon={<AddRoundedIcon />}
+                            onClick={() => {
+                              setLoadTarget(selected.code)
+                              setLoadOpen(true)
+                            }}
+                          >
+                            Load pallet to {selected.code}
+                          </Button>
+                          <Button
+                            variant="outlined"
+                            startIcon={<PauseCircleRoundedIcon sx={{ color: tokens.hold.solid }} />}
+                            onClick={() => setHoldTarget({ location: selected, mode: 'hold' })}
+                          >
+                            Put on hold
+                          </Button>
+                        </Stack>
                       )}
                     </Stack>
                   )}
@@ -326,6 +376,19 @@ export default function MapPage() {
         onUnloaded={(result) => {
           setData(result.warehouse)
           setUnloadPallet(null)
+          setToast(result.detail)
+        }}
+      />
+      <HoldDialog
+        location={holdTarget?.location ?? null}
+        mode={holdTarget?.mode ?? 'hold'}
+        onClose={() => {
+          setHoldTarget(null)
+          refresh()
+        }}
+        onDone={(result) => {
+          setData(result.warehouse)
+          setHoldTarget(null)
           setToast(result.detail)
         }}
       />

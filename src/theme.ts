@@ -9,6 +9,7 @@ export const tokens = {
   accent: '#5b5bf0',
   free: { bg: 'rgba(34, 197, 94, 0.13)', border: '#22a55a', text: '#14532d', solid: '#22a55a' },
   occupied: { bg: 'rgba(239, 68, 68, 0.13)', border: '#e5484d', text: '#7f1d1d', solid: '#e5484d' },
+  hold: { bg: 'rgba(234, 179, 8, 0.2)', border: '#e0a800', text: '#713f12', solid: '#f5b800' },
   transfer: { bg: 'rgba(10, 10, 11, 0.88)', border: '#0a0a0b', text: '#ffffff' },
   mono: '"Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace',
 }
@@ -69,14 +70,14 @@ export const theme = createTheme({
           props: { variant: 'contained', color: 'primary' },
           style: {
             background: 'linear-gradient(180deg, #27272a 0%, #0a0a0b 100%)',
-            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18), 0 6px 18px -6px rgba(10,10,11,0.55)',
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.16), 0 1px 2px rgba(10,10,11,0.2)',
             '&:hover': { background: 'linear-gradient(180deg, #3f3f46 0%, #18181b 100%)' },
             '&.Mui-disabled': { background: 'rgba(10,10,11,0.12)', boxShadow: 'none' },
           },
         },
         {
           props: { variant: 'contained', color: 'error' },
-          style: { boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.25), 0 6px 18px -6px rgba(229,72,77,0.6)' },
+          style: { boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.25), 0 1px 2px rgba(229,72,77,0.3)' },
         },
       ],
       styleOverrides: {

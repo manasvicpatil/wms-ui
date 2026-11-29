@@ -5,8 +5,13 @@ import type { LocationState } from '../types'
 export const COLORS = {
   free: tokens.free,
   occupied: tokens.occupied,
+  on_hold: tokens.hold,
   transfer: tokens.transfer,
 }
+
+type Kind = keyof typeof COLORS
+const ICON: Record<Kind, string> = { free: '□', occupied: '■', on_hold: '‖', transfer: '⇄' }
+const LABEL: Record<Kind, string> = { free: 'Free', occupied: 'Occupied', on_hold: 'On hold', transfer: 'Transfer' }
 
 const COLUMNS = ['A', 'B', 'C', 'D', 'E']
 const ROWS = [1, 2, 3, 4, 5]
@@ -18,13 +23,11 @@ interface Props {
 }
 
 function stateOf(loc: LocationState) {
-  if (loc.kind === 'transfer') return { key: 'transfer' as const, label: 'Transfer', icon: '⇄' }
-  return loc.occupied
-    ? { key: 'occupied' as const, label: 'Occupied', icon: '■' }
-    : { key: 'free' as const, label: 'Free', icon: '□' }
+  const key: Kind = loc.kind === 'transfer' ? 'transfer' : loc.state === 'on_hold' ? 'on_hold' : loc.occupied ? 'occupied' : 'free'
+  return { key, label: LABEL[key], icon: ICON[key] }
 }
 
-function Swatch({ kind }: { kind: 'free' | 'occupied' | 'transfer' }) {
+function Swatch({ kind }: { kind: Kind }) {
   const c = COLORS[kind]
   return (
     <Box
@@ -41,7 +44,7 @@ function Swatch({ kind }: { kind: 'free' | 'occupied' | 'transfer' }) {
         color: c.text,
       }}
     >
-      {kind === 'transfer' ? '⇄' : kind === 'occupied' ? '■' : '□'}
+      {ICON[kind]}
     </Box>
   )
 }
@@ -50,6 +53,7 @@ export function Legend() {
   const items = [
     { key: 'free' as const, label: 'Free storage' },
     { key: 'occupied' as const, label: 'Occupied storage' },
+    { key: 'on_hold' as const, label: 'On hold (not usable)' },
     { key: 'transfer' as const, label: 'A1 transfer point' },
   ]
   return (
@@ -107,9 +111,11 @@ export default function WarehouseMap({ locations, selected, onSelect }: Props) {
             const isTransfer = loc.kind === 'transfer'
             const description = isTransfer
               ? `${loc.code}, transfer point`
-              : loc.pallet
-                ? `${loc.code}, occupied by pallet ${loc.pallet.pallet_number}`
-                : `${loc.code}, free`
+              : loc.hold
+                ? `${loc.code}, on hold: ${loc.hold.reason}`
+                : loc.pallet
+                  ? `${loc.code}, occupied by pallet ${loc.pallet.pallet_number}`
+                  : `${loc.code}, free`
             return (
               <ButtonBase
                 key={c}
@@ -121,7 +127,7 @@ export default function WarehouseMap({ locations, selected, onSelect }: Props) {
                 onClick={() => onSelect(loc)}
                 sx={{
                   position: 'relative',
-                  aspectRatio: '1 / 1',
+                  aspectRatio: { xs: '1 / 1', lg: '5 / 4' },
                   minHeight: 52,
                   minWidth: 0,
                   borderRadius: { xs: '12px', sm: '16px' },

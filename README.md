@@ -1,9 +1,10 @@
 # Gridhouse — Warehouse Management System
 
 A small warehouse management application: a 5×5 floor (A1 transfer point + 24
-storage locations), pallet load/unload by technicians, a read-only auditor
-dashboard with 7-day occupancy history, shuttle status, and admin user
-management.
+storage locations), pallet load/unload by technicians, location holds (yellow)
+for bays that are temporarily unusable, a read-only auditor dashboard with
+7-day occupancy history and filterable inventory / movement log with CSV export,
+shuttle status, self-service profiles, and admin user management.
 
 | | |
 | --- | --- |
@@ -27,7 +28,8 @@ Neutral black / white / gray palette with a single indigo accent and frosted-gla
 (`src/theme.ts`, `src/index.css`). Green and red are reserved for free and occupied locations, as the
 brief requires, and every tile also shows a text label and a symbol so state never depends on colour
 alone. Logo and favicon are an original SVG mark (a 2×2 slice of the floor grid; the accent tile is the
-transfer point). Layout is responsive from 360 px phones to wide desktops.
+transfer point). Layout is responsive from 360 px phones (hamburger menu) to wide desktops (content up to
+1600 px wide).
 
 ## Runtimes
 
@@ -93,13 +95,14 @@ npm test                            # = playwright test, Chromium, 1 worker
 Reporter: `list` + full `json` (respects `PLAYWRIGHT_JSON_OUTPUT_FILE`). The
 suite exits non-zero on any failure and needs no input.
 
-**What it covers (15 tests, `e2e/`)**
+**What it covers (18 tests, `e2e/`)**
 
 | Spec | Scenarios |
 | --- | --- |
 | `auth-and-roles` | wrong password; per-role navigation and Load button; auditor blocked from `/users` in UI **and** from load/users in the API (state unchanged); technician blocked from dashboard (UI + API); unauthenticated API → 401, `/health/` public |
 | `warehouse-operations` | 25 cells, legend, A1 marked transfer, cell counts equal API summary, text labels besides colour; pallet details on select (auditor has no Unload); full load-through-dialog → toast, cell turns occupied, server state + attribution checked → unload with confirmation → cell free, shuttle last task updated; client validation (bad barcode / qty 0 / no location) and server-side duplicate pallet rejection with no state change; **stale unload** refused after another session swapped the pallet; **cross-session update visible within 5 s**; phone viewport: whole grid fits the screen width, selecting a cell scrolls its details into view, Load dialog is usable |
-| `dashboard-shuttle-users` | dashboard counts equal live state, 7 history rows, today's row is live; shuttle page shows DB values; admin creates technician (weak password rejected first), new user signs in elsewhere, admin removes access → open session is kicked to login and login returns 401 |
+| `warehouse-operations` (holds) | reason required; held tile turns yellow with reason shown; held location missing from Load destinations; API load → 409 `location_on_hold`; auditor cannot release (403); release returns it to free |
+| `dashboard-shuttle-users` | dashboard counts (incl. on hold) equal live state, 7 history rows, today's row is live; movement log filtered by pallet search, type and an empty past date range, inventory search; own profile name + picture upload saved and shown in the header, wrong current password rejected; shuttle page shows DB values; admin creates technician (weak password rejected first), new user signs in elsewhere, admin removes access → open session is kicked to login and login returns 401 |
 
 **Data preparation and repeatability.** Tests never rely on fixed pallet
 positions. They look up free locations through the API, create pallets with
@@ -108,7 +111,7 @@ seeded stock is left as it was and the suite can be re-run against the same
 database. Users created by tests get unique names (they stay, deactivated).
 
 **Recorded result** (2026-11-29, Chromium headless shell 159, local SQLite):
-**15 passed, 0 failed, 0 skipped, 0 flaky** — ran repeatedly against the same database, including
+**18 passed, 0 failed, 0 skipped, 0 flaky** — ran repeatedly against the same database, including
 after the UI redesign. The JSON report of the final run is committed at
 [`docs/test-results/playwright-results.json`](./docs/test-results/playwright-results.json).
 During development the suite caught one real bug (a cleared server error masked
@@ -116,7 +119,7 @@ client-side validation in the Load dialog); it is fixed.
 
 ### API unit/integration tests (API repo)
 
-`python manage.py test` — 26 tests, all passing.
+`python manage.py test` — 33 tests, all passing.
 
 ## Deploying (free tier, no payment card)
 

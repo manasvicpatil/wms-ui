@@ -24,12 +24,14 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ApiError, api } from '../api'
 import { roleLabel, useAuth } from '../auth'
 import { formatDateTime } from '../format'
 import PageHeader from '../components/PageHeader'
-import { Avatar, Box } from '@mui/material'
+import { Box } from '@mui/material'
+import { FilterBar, SearchField, SelectField } from '../components/Filters'
+import UserAvatar from '../components/UserAvatar'
 import type { Role, User } from '../types'
 
 type ManagedRole = Exclude<Role, 'admin'>
@@ -173,6 +175,20 @@ export default function UsersPage() {
   const [pwUser, setPwUser] = useState<User | null>(null)
   const [removeUser, setRemoveUser] = useState<User | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [roleFilter, setRoleFilter] = useState<'' | Role>('')
+  const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'inactive'>('')
+  const filtersActive = !!(search || roleFilter || statusFilter)
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return (users ?? []).filter(
+      (u) =>
+        (!q || u.username.toLowerCase().includes(q) || u.display_name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)) &&
+        (!roleFilter || u.role === roleFilter) &&
+        (!statusFilter || (statusFilter === 'active') === u.is_active),
+    )
+  }, [users, search, roleFilter, statusFilter])
 
   const load = useCallback(() => {
     api
@@ -225,7 +241,38 @@ export default function UsersPage() {
         </Alert>
       )}
       <Card>
-        <CardContent sx={{ p: { xs: 1, sm: 2 } }}>
+        <CardContent sx={{ p: { xs: 1.5, sm: 2 } }}>
+          <FilterBar
+            active={filtersActive}
+            onClear={() => {
+              setSearch('')
+              setRoleFilter('')
+              setStatusFilter('')
+            }}
+          >
+            <SearchField label="Search name, username or email" value={search} onChange={setSearch} />
+            <SelectField
+              label="Role"
+              value={roleFilter}
+              onChange={setRoleFilter}
+              options={[
+                { value: '', label: 'All roles' },
+                { value: 'admin', label: 'Admin' },
+                { value: 'auditor', label: 'Auditor' },
+                { value: 'technician', label: 'Technician' },
+              ]}
+            />
+            <SelectField
+              label="Status"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={[
+                { value: '', label: 'Any status' },
+                { value: 'active', label: 'Active' },
+                { value: 'inactive', label: 'No access' },
+              ]}
+            />
+          </FilterBar>
           {!users ? (
             <LinearProgress />
           ) : (
@@ -241,16 +288,26 @@ export default function UsersPage() {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {users.map((u) => {
+                  {visible.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={5}>No users match these filters.</TableCell>
+                    </TableRow>
+                  )}
+                  {visible.map((u) => {
                     const locked = u.role === 'admin' || u.id === me?.id
                     return (
                       <TableRow key={u.id} data-testid={`user-row-${u.username}`}>
                         <TableCell>
                           <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
-                            <Avatar sx={{ width: 30, height: 30, fontSize: 12, fontWeight: 700, bgcolor: u.role === 'admin' ? 'primary.main' : u.role === 'auditor' ? 'secondary.main' : '#a1a1aa' }}>
-                              {u.username.replace(/^demo_/, '').slice(0, 2).toUpperCase()}
-                            </Avatar>
-                            <Box sx={{ fontWeight: 600 }}>{u.username}</Box>
+                            <UserAvatar user={u} size={32} />
+                            <Box sx={{ minWidth: 0 }}>
+                              <Box sx={{ fontWeight: 600 }}>{u.username}</Box>
+                              {u.display_name !== u.username && (
+                                <Typography variant="caption" color="text.secondary">
+                                  {u.display_name}
+                                </Typography>
+                              )}
+                            </Box>
                           </Stack>
                         </TableCell>
                         <TableCell>

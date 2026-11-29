@@ -8,6 +8,8 @@ interface AuthState {
   sessionMessage: string | null
   login: (username: string, password: string) => Promise<void>
   logout: () => Promise<void>
+  logoutAll: () => Promise<void>
+  setUser: (user: User) => void
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -48,7 +50,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
   }, [])
 
-  const value = useMemo(() => ({ user, loading, sessionMessage, login, logout }), [user, loading, sessionMessage, login, logout])
+  const logoutAll = useCallback(async () => {
+    await api.logoutAll()
+    setToken(null)
+    setUser(null)
+    setSessionMessage('You were signed out on all devices.')
+  }, [])
+
+  const value = useMemo(
+    () => ({ user, loading, sessionMessage, login, logout, logoutAll, setUser }),
+    [user, loading, sessionMessage, login, logout, logoutAll],
+  )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

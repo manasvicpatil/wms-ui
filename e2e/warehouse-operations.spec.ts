@@ -24,6 +24,8 @@ test.describe('Warehouse map', () => {
     const state = await warehouse(techApi)
     await expect(map.locator('[data-state="occupied"]')).toHaveCount(state.summary.occupied)
     await expect(map.locator('[data-state="free"]')).toHaveCount(state.summary.free)
+    await expect(map.locator('[data-state="on_hold"]')).toHaveCount(state.summary.on_hold)
+    await expect(page.getByTestId('legend')).toContainText('On hold')
     await expect(page.getByTestId('summary-occupied')).toHaveText(String(state.summary.occupied))
     // Text label, not only colour, conveys state.
     const firstOccupied = state.locations.find((l) => l.occupied)
@@ -132,6 +134,51 @@ test.describe('Load and unload (technician)', () => {
     await expect(page.getByTestId('unload-error')).toContainText(`now holds a different pallet (${second.pallet_number})`)
     const state = await warehouse(techApi)
     expect(state.locations.find((l) => l.code === code)?.pallet?.pallet_number).toBe(second.pallet_number)
+  })
+})
+
+test.describe('Location holds', () => {
+  test('technician puts a free location on hold, it cannot be loaded, then releases it', async ({ page }) => {
+    const [code] = await freeLocations(techApi)
+    const reason = `E2E rack inspection ${uid()}`
+    await loginUI(page, 'technician')
+    const cell = page.getByTestId(`location-${code}`)
+    await cell.click()
+    await page.getByRole('button', { name: 'Put on hold' }).click()
+    const dialog = page.getByRole('dialog')
+    // Reason is required.
+    await dialog.getByRole('button', { name: 'Confirm hold' }).click()
+    await expect(page.getByTestId('hold-error')).toContainText('Enter a reason')
+    await dialog.getByRole('textbox', { name: 'Reason' }).fill(reason)
+    await dialog.getByRole('button', { name: 'Confirm hold' }).click()
+
+    await expect(page.getByTestId('toast')).toContainText(`Location ${code} is on hold`)
+    await expect(cell).toHaveAttribute('data-state', 'on_hold')
+    await expect(cell).toContainText('On hold')
+    await expect(page.getByTestId('hold-details')).toContainText(reason)
+    await expect(page.getByRole('button', { name: `Load pallet to ${code}` })).toHaveCount(0)
+
+    // Not offered as a destination, and the API refuses a direct load.
+    await page.getByRole('button', { name: 'Load pallet', exact: true }).click()
+    await page.getByRole('dialog').getByLabel('Destination location').click()
+    await expect(page.getByRole('option', { name: code, exact: true })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+    const direct = await techApi.post('/api/operations/load/', {
+      data: { pallet_number: `E2E-${uid()}`, barcode: `4${Date.now()}`, product_name: 'Nope', quantity: 1, location: code },
+    })
+    expect(direct.status()).toBe(409)
+    expect((await direct.json()).code).toBe('location_on_hold')
+
+    // Auditors can see the hold but cannot release it.
+    const auditorApi = await apiAs('auditor')
+    expect((await auditorApi.delete(`/api/locations/${code}/hold/`)).status()).toBe(403)
+    await auditorApi.dispose()
+
+    await page.getByRole('button', { name: 'Release hold' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Release hold' }).click()
+    await expect(cell).toHaveAttribute('data-state', 'free')
+    expect((await warehouse(techApi)).locations.find((l) => l.code === code)?.state).toBe('free')
   })
 })
 

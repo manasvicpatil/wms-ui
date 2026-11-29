@@ -52,26 +52,28 @@ export async function apiAs(role: RoleName): Promise<APIRequestContext> {
 export interface ApiLocation {
   code: string
   kind: string
+  state: 'transfer' | 'free' | 'occupied' | 'on_hold'
   occupied: boolean
   pallet: { id: number; pallet_number: string } | null
+  hold: { reason: string } | null
 }
 
 export async function warehouse(api: APIRequestContext) {
   const res = await api.get('/api/warehouse/')
   expect(res.ok()).toBeTruthy()
-  return (await res.json()) as { locations: ApiLocation[]; summary: { occupied: number; free: number } }
+  return (await res.json()) as { locations: ApiLocation[]; summary: { occupied: number; free: number; on_hold: number } }
 }
 
 /** Returns free storage codes; frees one (via API) if the warehouse is full. */
 export async function freeLocations(api: APIRequestContext, needed = 1): Promise<string[]> {
   let state = await warehouse(api)
-  let free = state.locations.filter((l) => l.kind === 'storage' && !l.occupied).map((l) => l.code)
+  let free = state.locations.filter((l) => l.state === 'free').map((l) => l.code)
   const occupied = state.locations.filter((l) => l.occupied)
   while (free.length < needed && occupied.length) {
     const loc = occupied.pop()!
     await api.post('/api/operations/unload/', { data: { location: loc.code } })
     state = await warehouse(api)
-    free = state.locations.filter((l) => l.kind === 'storage' && !l.occupied).map((l) => l.code)
+    free = state.locations.filter((l) => l.state === 'free').map((l) => l.code)
   }
   return free
 }
@@ -84,10 +86,11 @@ export async function loadViaApi(api: APIRequestContext, location: string, palle
   return (await res.json()).pallet as { id: number; pallet_number: string; location: string }
 }
 
-/** Remove any pallets created by tests (pallet numbers start with E2E-). */
+/** Remove any pallets and holds created by tests (pallet numbers / reasons start with E2E). */
 export async function cleanupTestPallets(api: APIRequestContext) {
   const state = await warehouse(api)
   for (const loc of state.locations) {
+    if (loc.hold?.reason.startsWith('E2E')) await api.delete(`/api/locations/${loc.code}/hold/`)
     if (loc.pallet?.pallet_number.startsWith('E2E-')) {
       await api.post('/api/operations/unload/', { data: { location: loc.code, pallet_id: loc.pallet.id } })
     }

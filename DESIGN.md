@@ -8,7 +8,8 @@
 - **Load** = palletize at A1 and move to a chosen free storage location in one
   atomic operation. **Unload** = move the pallet from its storage location to
   A1, at which point it leaves stock. There is no separate "clear A1" step.
-- A storage location holds at most one pallet. Operations complete immediately;
+- A storage location holds at most one pallet. A storage location can also be
+  put **on hold** (shown in yellow) when it is temporarily unusable. Operations complete immediately;
   there is no queue, animation or hardware model.
 - Every logged-in role can see the map, pallet details and shuttle status.
   Technicians and admins can change stock. Auditors are strictly read-only.
@@ -45,7 +46,12 @@ Location (code A1..E5, row, column, kind: transfer|storage)   25 rows, created b
               loaded_at/by, unloaded_at/by)
         └─< Movement (kind: load|unload, location_code, performed_by, performed_at)   append-only log
 
+  └─< LocationHold (reason, placed_by/at, released_by/at)   active = released_at IS NULL
+
 Shuttle (identifier, status, battery_percent, current_location_code, last_task, last_task_at)
+
+User also stores first/last name, email and a small profile picture (data URL, ≤150 KB, resized to
+128 px in the browser) so it survives hosts with ephemeral disks.
 ```
 
 Database constraints (partial unique indexes, work on SQLite and Postgres):
@@ -53,6 +59,7 @@ Database constraints (partial unique indexes, work on SQLite and Postgres):
 - `one_pallet_per_location`: unique `location` where `status = in_stock`.
 - Unique `pallet_number` and unique `barcode` among `in_stock` pallets.
 - `in_stock ⇔ location IS NOT NULL`; `quantity ≥ 1`; `battery ≤ 100`.
+- `one_active_hold_per_location`: unique `location` where `released_at IS NULL`.
 
 Unloaded pallets are **kept** (status `unloaded`, `location = NULL`) rather
 than deleted. That keeps the movement log intact, lets auditors see what left,
@@ -74,6 +81,8 @@ and is what the occupancy history is computed from.
 | --- | :-: | :-: | :-: | --- |
 | View map, pallet details, shuttle, movements | ✓ | ✓ | ✓ | `IsAuthenticated` |
 | Load / unload | ✓ | ✓ | ✗ | `CanOperateStock` (403) |
+| Put a location on hold / release it | ✓ | ✓ | ✗ | `CanOperateStock` (403) |
+| Edit own name, email, picture; change own password; sign out everywhere | ✓ | ✓ | ✓ | `IsAuthenticated`, own account only |
 | Dashboard | ✓ | ✗ | ✓ | `CanViewDashboard` (403) |
 | Create users, set role (auditor/technician), reset password, remove/restore access | ✓ | ✗ | ✗ | `IsAdmin` (403) |
 
@@ -87,6 +96,37 @@ offending field highlighted.
 **Unload:** select an occupied cell → details panel → "Unload to A1" →
 confirmation naming the pallet. The request sends the `pallet_id` the user saw;
 if the location now holds something else the server refuses (`409 stale_state`).
+
+**Location holds:** select a free location → "Put on hold" → reason (required,
+3–200 characters, quick-pick chips). The tile turns yellow with an "On hold"
+label, the reason and who placed it appear in the details panel, it disappears
+from the Load destination list, and the API refuses a load (`409
+location_on_hold`). "Release hold" makes it free again. Decisions:
+
+- Only **empty** locations can be held ("unload first, then hold"). This keeps
+  the three states exclusive, so occupied + on hold + free = 24 at every moment
+  and the history chart stacks cleanly. The cost: a damaged bay that still holds
+  a pallet must be unloaded before it is flagged.
+- Released holds are kept, so auditors see hold history with reasons.
+- Technicians and admins manage holds (it is an operational action); auditors
+  stay read-only.
+
+**Shuttle:** one shuttle, as the brief specifies ("one shuttle's identifier,
+status and battery percentage"). The page also lists recent trips, since each
+load/unload is one A1↔location trip. A fleet was deliberately not added.
+
+**Profile & security:** every user can edit their name, email and picture,
+change their password (current password required; other sessions are signed
+out, this one stays) and sign out of all devices. Role and username are not
+self-editable.
+
+**Filters (auditor/admin dashboard):** pallet inventory by text (pallet, barcode,
+product), status (in stock / unloaded / all), location and loaded date range;
+movement log by text, type, user and date range. Filtering is done by the API
+(`/api/pallets/`, `/api/movements/` query parameters, dates inclusive in
+`WMS_TIME_ZONE`), and both tables export the filtered rows to CSV. The Users
+page filters by name/username/email, role and status in the browser (the list is
+small).
 
 **Live updates:** the map polls `/api/warehouse/` every 3 s (dashboard and
 shuttle every 5 s), well within the 5-second requirement for map changes.
@@ -135,6 +175,8 @@ shuttle "last task" update commit together or not at all.
 - **Occupied** = number of pallets whose `loaded_at ≤ end of day` and whose
   `unloaded_at` is empty or `> end of day`; end of day is 23:59:59.999999.
 - **Free** = 24 − occupied.
+- **On hold** = locations with an active hold at that moment; **free** = 24 −
+  occupied − on hold.
 - **Today** uses the current moment instead of end of day, so the last bar is
   live and always equals the map's current count.
 - The table under the chart also shows the day's **peak** occupancy and the
@@ -148,7 +190,8 @@ done now changes today's bar immediately, and past days stay as they were.
 pseudo-random script (`random.Random(20261201)`): 9 opening pallets the day
 before the window, then for each of the 7 days a few morning unloads, afternoon
 loads, and adjustments so end-of-day occupancy follows 11, 14, 12, 16, 18, 15,
-13. Timestamps are relative to the day the seed runs, so the chart always shows
+13. Two sample holds are added on locations that were empty for the whole
+hold window (one released earlier in the week, one still active). Timestamps are relative to the day the seed runs, so the chart always shows
 the last seven days. Re-running the seed on a used database does nothing to
 stock. The result on a fresh database: 29 pallets, 45 movements, 13 in stock.
 
@@ -171,6 +214,7 @@ stock. The result on a fresh database: 29 pallets, 45 movements, 13 in stock.
 
 ## 7. Deferred / not done
 
+- Holding a location that still contains a pallet (see holds above).
 - No pallet move between storage locations, no editing of pallet data after load.
 - Shuttle status/battery are static DB values (as allowed); no UI to edit them.
 - No password change for the signed-in user, no forgot-password flow.

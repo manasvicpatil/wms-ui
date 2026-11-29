@@ -11,6 +11,7 @@ import type { Role } from './types'
 
 const DashboardPage = lazy(() => import('./pages/DashboardPage'))
 const UsersPage = lazy(() => import('./pages/UsersPage'))
+const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 
 function Protected({ children, allow }: { children: ReactNode; allow?: (role?: Role) => boolean }) {
   const { user, loading } = useAuth()
@@ -40,6 +41,14 @@ export default function App() {
       >
         <Route path="/" element={<MapPage />} />
         <Route path="/shuttle" element={<ShuttlePage />} />
+        <Route
+          path="/profile"
+          element={
+            <Protected>
+              <ProfilePage />
+            </Protected>
+          }
+        />
         <Route
           path="/dashboard"
           element={

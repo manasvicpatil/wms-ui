@@ -1,4 +1,16 @@
-import type { Dashboard, LoadInput, Movement, Pallet, Role, Shuttle, User, WarehouseState } from './types'
+import type {
+  Dashboard,
+  Hold,
+  LoadInput,
+  Movement,
+  MovementFilters,
+  Pallet,
+  PalletFilters,
+  Role,
+  Shuttle,
+  User,
+  WarehouseState,
+} from './types'
 
 declare const __API_BASE_URL__: string
 export const API_BASE_URL: string = __API_BASE_URL__
@@ -77,15 +89,33 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 const json = (data: unknown) => JSON.stringify(data)
 
+function query(params: object): string {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && String(v).trim() !== '') q.set(k, String(v).trim())
+  }
+  const s = q.toString()
+  return s ? `?${s}` : ''
+}
+
+type WarehouseResult = { detail: string; warehouse: WarehouseState }
+
 export const api = {
   login: (username: string, password: string) =>
     request<{ token: string; user: User }>('/api/auth/login/', { method: 'POST', body: json({ username, password }) }),
   logout: () => request<void>('/api/auth/logout/', { method: 'POST' }),
   me: () => request<User>('/api/auth/me/'),
+  updateMe: (patch: Partial<Pick<User, 'first_name' | 'last_name' | 'email' | 'avatar'>>) =>
+    request<User>('/api/auth/me/', { method: 'PATCH', body: json(patch) }),
+  changePassword: (current_password: string, new_password: string) =>
+    request<{ detail: string }>('/api/auth/change-password/', {
+      method: 'POST',
+      body: json({ current_password, new_password }),
+    }),
+  logoutAll: () => request<void>('/api/auth/logout-all/', { method: 'POST' }),
 
   warehouse: () => request<WarehouseState>('/api/warehouse/'),
-  pallets: (status: 'in_stock' | 'unloaded', search = '') =>
-    request<Pallet[]>(`/api/pallets/?status=${status}&search=${encodeURIComponent(search)}`),
+  pallets: (filters: PalletFilters = {}) => request<Pallet[]>(`/api/pallets/${query(filters)}`),
   load: (input: LoadInput) =>
     request<{ detail: string; pallet: Pallet; warehouse: WarehouseState }>('/api/operations/load/', {
       method: 'POST',
@@ -96,7 +126,12 @@ export const api = {
       method: 'POST',
       body: json({ location, pallet_id: palletId }),
     }),
-  movements: (limit = 25) => request<Movement[]>(`/api/movements/?limit=${limit}`),
+  movements: (filters: MovementFilters = {}) => request<Movement[]>(`/api/movements/${query(filters)}`),
+  holds: (active = false) => request<Hold[]>(`/api/holds/${query({ active: active ? 'true' : '' })}`),
+  placeHold: (code: string, reason: string) =>
+    request<WarehouseResult & { hold: Hold }>(`/api/locations/${code}/hold/`, { method: 'POST', body: json({ reason }) }),
+  releaseHold: (code: string) =>
+    request<WarehouseResult & { hold: Hold }>(`/api/locations/${code}/hold/`, { method: 'DELETE' }),
   shuttle: () => request<Shuttle>('/api/shuttle/'),
   dashboard: () => request<Dashboard>('/api/dashboard/'),
 

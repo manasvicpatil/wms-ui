@@ -1,7 +1,7 @@
 import PlaceRoundedIcon from '@mui/icons-material/PlaceRounded'
 import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
 import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded'
-import { Alert, Box, Card, CardContent, Chip, CircularProgress, LinearProgress, Stack, Typography } from '@mui/material'
+import { Alert, Box, Card, CardContent, Chip, CircularProgress, LinearProgress, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@mui/material'
 import type { ReactNode } from 'react'
 import { api } from '../api'
 import PageHeader, { LiveBadge } from '../components/PageHeader'
@@ -36,6 +36,51 @@ function Fact({ icon, label, children, testId }: { icon: ReactNode; label: strin
   )
 }
 
+function RecentTrips() {
+  const { data } = usePolling(() => api.movements({ limit: 10 }), 5000)
+  return (
+    <Card sx={{ minWidth: 0 }}>
+      <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+        <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 650, mb: 0.5 }}>
+          Recent shuttle trips
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          Every load or unload is one trip between A1 and a storage location.
+        </Typography>
+        <TableContainer>
+          <Table size="small" data-testid="shuttle-trips">
+            <TableHead>
+              <TableRow>
+                <TableCell>Route</TableCell>
+                <TableCell>Pallet</TableCell>
+                <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Operator</TableCell>
+                <TableCell>When</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {data?.map((m) => (
+                <TableRow key={m.id} hover>
+                  <TableCell sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>
+                    {m.kind === 'load' ? `A1 → ${m.location_code}` : `${m.location_code} → A1`}
+                  </TableCell>
+                  <TableCell sx={{ fontFamily: tokens.mono, whiteSpace: 'nowrap' }}>{m.pallet_number}</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{m.performed_by ?? '—'}</TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(m.performed_at)}</TableCell>
+                </TableRow>
+              ))}
+              {data?.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={4}>No trips yet.</TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </CardContent>
+    </Card>
+  )
+}
+
 export default function ShuttlePage() {
   const { data, error, lastUpdated } = usePolling(api.shuttle, 5000)
   const header = <PageHeader title="Shuttle" subtitle="The shuttle moves pallets between the A1 transfer point and storage." />
@@ -62,7 +107,8 @@ export default function ShuttlePage() {
     <Stack spacing={2.5}>
       {header}
       {error && <Alert severity="warning">{error.message}</Alert>}
-      <Card data-testid="shuttle-card" sx={{ maxWidth: 820 }}>
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0,1fr)', xl: 'minmax(0, 1.2fr) minmax(0, 1fr)' }, alignItems: 'start' }}>
+      <Card data-testid="shuttle-card">
         <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
           <Box sx={{ display: 'grid', gap: 4, gridTemplateColumns: { xs: '1fr', sm: 'auto 1fr' }, alignItems: 'center' }}>
             <Box sx={{ position: 'relative', width: 180, height: 180, mx: 'auto' }}>
@@ -124,6 +170,8 @@ export default function ShuttlePage() {
           </Box>
         </CardContent>
       </Card>
+      <RecentTrips />
+      </Box>
     </Stack>
   )
 }
