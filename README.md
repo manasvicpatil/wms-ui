@@ -9,7 +9,7 @@ shuttle status, self-service profiles, and admin user management.
 | | |
 | --- | --- |
 | UI repository (this repo) | https://github.com/manasvicpatil/wms-ui |
-| API repository | https://github.com/manasvicpatil/wms-api — setup: [API README](https://github.com/manasvicpatil/wms-api#readme) |
+| API repository | https://github.com/manasvicpatil/wms-api — setup: [API README](https://github.com/manasvicpatil/wms-api/blob/50dc92e45d80968b1d5f57174f5a5814137d2a32/README.md) |
 | Hosted UI / login | [https://wms-ui-eight.vercel.app/login](https://wms-ui-eight.vercel.app/login) |
 | Hosted API | [https://wms-api-tn94.onrender.com](https://wms-api-tn94.onrender.com) (health: [`/health/`](https://wms-api-tn94.onrender.com/health/)) |
 | Design | [DESIGN.md](./DESIGN.md) |
@@ -40,7 +40,7 @@ transfer point). Layout is responsive from 360 px phones (hamburger menu) to wid
 
 ### 1. API
 
-See the [API README](https://github.com/manasvicpatil/wms-api#readme). In short:
+See the [API README](https://github.com/manasvicpatil/wms-api/blob/50dc92e45d80968b1d5f57174f5a5814137d2a32/README.md). In short:
 
 ```bash
 cd wms-api
