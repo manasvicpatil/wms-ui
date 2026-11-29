@@ -169,6 +169,16 @@ shuttle "last task" update commit together or not at all.
 
 ## 5. Historical occupancy chart
 
+**Chart form.** A diverging "pill" chart (custom React/CSS component, no chart
+library): for each day a red pill rises from the zero line for occupied
+locations, a yellow pill sits on top of it for locations on hold, and a green
+pill hangs below the line for free locations. Because the three always sum to
+24, the up and down pills together read as the full capacity. Hovering or
+focusing a day shows exact values; the table under the chart lists them too.
+The ‹ › buttons page back week by week (`/api/occupancy-history/?end=YYYY-MM-DD`)
+down to the first recorded activity; "next" is disabled on the current week.
+
+
 **Definition of a daily value.** For each of the last seven calendar days
 (today and the six before it, in `WMS_TIME_ZONE`, default UTC):
 

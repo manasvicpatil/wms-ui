@@ -17,10 +17,10 @@ import {
   Typography,
 } from '@mui/material'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api } from '../api'
 import { DateField, FilterBar, SearchField, SelectField, downloadCsv, useDebounced } from '../components/Filters'
 import PageHeader, { LiveBadge } from '../components/PageHeader'
+import PillChart, { ChartLegend, PagerButtons } from '../components/PillChart'
 import { formatDateTime, formatDay } from '../format'
 import { tokens } from '../theme'
 import type { Hold, Movement, MovementFilters, Pallet, PalletFilters } from '../types'
@@ -61,9 +61,9 @@ function Stat({ label, value, testId, color, hint }: { label: string; value: Rea
   )
 }
 
-function Section({ title, action, children, testId }: { title: string; action?: ReactNode; children: ReactNode; testId?: string }) {
+function Section({ title, action, children, testId, grow }: { title: string; action?: ReactNode; children: ReactNode; testId?: string; grow?: boolean }) {
   return (
-    <Card data-testid={testId} sx={{ minWidth: 0 }}>
+    <Card data-testid={testId} sx={{ minWidth: 0, ...(grow ? { flexGrow: 1 } : {}) }}>
       <CardContent>
         <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1.5, gap: 1, flexWrap: 'wrap' }}>
           <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 650, letterSpacing: '-0.015em' }}>
@@ -290,14 +290,13 @@ function MovementLog() {
 function HoldHistory() {
   const { data } = usePolling(() => api.holds(false), 10000)
   return (
-    <Section title="Location holds" testId="hold-history">
-      <TableContainer sx={{ maxHeight: 320 }}>
+    <Section title="Location holds" testId="hold-history" grow>
+      <TableContainer sx={{ maxHeight: 360 }}>
         <Table size="small" stickyHeader>
           <TableHead>
             <TableRow>
               <TableCell>Location</TableCell>
               <TableCell>Reason</TableCell>
-              <TableCell>Placed</TableCell>
               <TableCell>Status</TableCell>
             </TableRow>
           </TableHead>
@@ -305,11 +304,10 @@ function HoldHistory() {
             {data?.map((h: Hold) => (
               <TableRow key={h.id} hover>
                 <TableCell sx={{ fontFamily: tokens.mono }}>{h.location}</TableCell>
-                <TableCell>{h.reason}</TableCell>
-                <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                  {formatDateTime(h.placed_at)}
+                <TableCell>
+                  {h.reason}
                   <Typography variant="caption" color="text.secondary" component="div">
-                    by {h.placed_by ?? '—'}
+                    {formatDateTime(h.placed_at)} · {h.placed_by ?? '—'}
                   </Typography>
                 </TableCell>
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>
@@ -317,7 +315,9 @@ function HoldHistory() {
                     <Chip size="small" label="On hold" sx={{ bgcolor: tokens.hold.bg, color: tokens.hold.text, border: `1px solid ${tokens.hold.border}` }} />
                   ) : (
                     <Typography variant="caption" color="text.secondary">
-                      Released {formatDateTime(h.released_at)}
+                      Released
+                      <br />
+                      {formatDateTime(h.released_at)}
                     </Typography>
                   )}
                 </TableCell>
@@ -325,13 +325,108 @@ function HoldHistory() {
             ))}
             {data?.length === 0 && (
               <TableRow>
-                <TableCell colSpan={4}>No holds recorded.</TableCell>
+                <TableCell colSpan={3}>No holds recorded.</TableCell>
               </TableRow>
             )}
           </TableBody>
         </Table>
       </TableContainer>
     </Section>
+  )
+}
+
+/* ---------------- Occupancy chart ---------------- */
+
+function shiftDay(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d + days))
+  return dt.toISOString().slice(0, 10)
+}
+
+function OccupancyCard({ definition }: { definition: string }) {
+  const [end, setEnd] = useState<string | undefined>(undefined)
+  const { data, refresh } = usePolling(() => api.occupancyHistory(end), 5000)
+  useEffect(() => {
+    refresh()
+  }, [end, refresh])
+
+  const history = data?.history ?? []
+  const first = history[0]?.date
+  const canPrev = !!data && !!first && first > data.earliest
+  const canNext = !!data && data.end < data.today
+  const range = history.length ? `${formatDay(history[0].date)} – ${formatDay(history[history.length - 1].date)}` : ''
+
+  return (
+    <Card sx={{ minWidth: 0 }}>
+      <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 1, mb: 2 }}>
+          <Box>
+            <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 650, letterSpacing: '-0.015em' }}>
+              Occupancy by day
+            </Typography>
+            <Typography variant="caption" color="text.secondary" data-testid="history-range">
+              {range}
+              {canNext ? '' : ' · this week'}
+            </Typography>
+          </Box>
+          <PagerButtons
+            canPrev={canPrev}
+            canNext={canNext}
+            onPrev={() => first && setEnd(shiftDay(first, -1))}
+            onNext={() => data && setEnd(shiftDay(data.end, 7) >= data.today ? undefined : shiftDay(data.end, 7))}
+          />
+        </Stack>
+        <Box sx={{ mb: 2 }}>
+          <ChartLegend />
+        </Box>
+        {data ? <PillChart data={history} capacity={data.capacity} /> : <LinearProgress />}
+        <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 2, mb: 0 }} data-testid="history-definition">
+          {definition}
+        </Typography>
+        <TableContainer sx={{ mt: 1.5 }}>
+          <Table size="small" aria-label="Daily occupancy values" data-testid="history-table">
+            <TableHead>
+              <TableRow>
+                <TableCell>Day</TableCell>
+                <TableCell align="right">Occupied</TableCell>
+                <TableCell align="right">On hold</TableCell>
+                <TableCell align="right">Free</TableCell>
+                <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                  Peak
+                </TableCell>
+                <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                  Loads
+                </TableCell>
+                <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                  Unloads
+                </TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {history.map((h) => (
+                <TableRow key={h.date} hover>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                    {formatDay(h.date)} {h.is_live && <Chip size="small" label="live" sx={{ ml: 0.5, height: 20 }} />}
+                  </TableCell>
+                  <TableCell align="right">{h.occupied}</TableCell>
+                  <TableCell align="right">{h.on_hold}</TableCell>
+                  <TableCell align="right">{h.free}</TableCell>
+                  <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                    {h.peak_occupied}
+                  </TableCell>
+                  <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                    {h.loads}
+                  </TableCell>
+                  <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
+                    {h.unloads}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -361,11 +456,10 @@ export default function DashboardPage() {
       </Stack>
     )
 
-  const chartData = data.history.map((h) => ({ ...h, label: h.is_live ? `${formatDay(h.date)} (now)` : formatDay(h.date) }))
   const c = data.current
 
   return (
-    <Stack spacing={2.5}>
+    <Stack spacing={2}>
       {header}
       {error && <Alert severity="warning">Live updates paused: {error.message}</Alert>}
 
@@ -374,109 +468,17 @@ export default function DashboardPage() {
         <Stat label="Free locations" value={c.free} testId="stat-free" color={tokens.free.solid} hint="ready to receive" />
         <Stat label="On hold" value={c.on_hold} testId="stat-on-hold" color={tokens.hold.solid} hint="not usable" />
         <Stat label="Utilization" value={`${c.utilization_percent}%`} testId="stat-utilization" color={tokens.accent} hint="A1 excluded" />
-        <Stat label="Units in stock" value={c.total_units.toLocaleString()} testId="stat-units" color="#71717a" hint={`${c.distinct_products} products`} />
+        <Box sx={{ gridColumn: { xs: '1 / -1', md: 'auto' }, display: 'grid' }}>
+          <Stat label="Units in stock" value={c.total_units.toLocaleString()} testId="stat-units" color="#71717a" hint={`${c.distinct_products} products`} />
+        </Box>
       </Box>
 
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0,1fr)', lg: 'minmax(0, 2fr) minmax(320px, 1fr)' }, alignItems: 'start' }}>
-        <Section title="Occupancy — last 7 days">
-          <Box
-            sx={{
-              width: '100%',
-              height: { xs: 280, md: 340 },
-              borderRadius: '18px',
-              p: { xs: 0.5, sm: 1.5 },
-              background: 'linear-gradient(180deg, rgba(255,255,255,0.55), rgba(255,255,255,0.15))',
-              border: '1px solid rgba(255,255,255,0.7)',
-              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.9)',
-            }}
-            data-testid="history-chart"
-          >
-            <ResponsiveContainer>
-              <BarChart data={chartData} margin={{ top: 12, right: 8, left: -18, bottom: 0 }} barCategoryGap="22%">
-                <defs>
-                  <linearGradient id="gOcc" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#ff5a6a" />
-                    <stop offset="100%" stopColor="#e11d48" />
-                  </linearGradient>
-                  <linearGradient id="gHold" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#ffd43b" />
-                    <stop offset="100%" stopColor="#f59f00" />
-                  </linearGradient>
-                  <linearGradient id="gFree" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#4ade80" stopOpacity={0.95} />
-                    <stop offset="100%" stopColor="#16a34a" stopOpacity={0.85} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(10,10,11,0.08)" />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#71717a' }} interval={0} angle={-20} textAnchor="end" height={50} axisLine={false} tickLine={false} />
-                <YAxis domain={[0, c.capacity]} ticks={[0, 6, 12, 18, 24]} allowDecimals={false} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} />
-                <Tooltip
-                  cursor={{ fill: 'rgba(91,91,240,0.06)', radius: 10 }}
-                  contentStyle={{
-                    borderRadius: 14,
-                    border: '1px solid rgba(255,255,255,0.8)',
-                    background: 'rgba(255,255,255,0.78)',
-                    backdropFilter: 'blur(14px)',
-                    boxShadow: '0 12px 30px -12px rgba(10,10,11,0.25)',
-                  }}
-                />
-                <Legend iconType="circle" wrapperStyle={{ fontSize: 13 }} />
-                <Bar dataKey="occupied" name="Occupied" stackId="a" fill="url(#gOcc)" radius={[0, 0, 8, 8]} />
-                <Bar dataKey="on_hold" name="On hold" stackId="a" fill="url(#gHold)" />
-                <Bar dataKey="free" name="Free" stackId="a" fill="url(#gFree)" radius={[8, 8, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </Box>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }} data-testid="history-definition">
-            {data.history_definition}
-          </Typography>
-          <TableContainer sx={{ mt: 1.5 }}>
-            <Table size="small" aria-label="Daily occupancy values" data-testid="history-table">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Day</TableCell>
-                  <TableCell align="right">Occupied</TableCell>
-                  <TableCell align="right">On hold</TableCell>
-                  <TableCell align="right">Free</TableCell>
-                  <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
-                    Peak
-                  </TableCell>
-                  <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
-                    Loads
-                  </TableCell>
-                  <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
-                    Unloads
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {data.history.map((h) => (
-                  <TableRow key={h.date}>
-                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                      {formatDay(h.date)} {h.is_live && <Chip size="small" label="live" sx={{ ml: 0.5, height: 20 }} />}
-                    </TableCell>
-                    <TableCell align="right">{h.occupied}</TableCell>
-                    <TableCell align="right">{h.on_hold}</TableCell>
-                    <TableCell align="right">{h.free}</TableCell>
-                    <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
-                      {h.peak_occupied}
-                    </TableCell>
-                    <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
-                      {h.loads}
-                    </TableCell>
-                    <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' } }}>
-                      {h.unloads}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Section>
-
-        <Stack spacing={2}>
+      {/* Chart beside compact breakdowns; both columns stretch to the same height. */}
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0,1fr)', lg: 'minmax(0, 1.75fr) minmax(320px, 1fr)' }, alignItems: 'stretch' }}>
+        <OccupancyCard definition={data.history_definition} />
+        <Stack spacing={2} sx={{ minWidth: 0 }}>
           <Section title="Occupancy by row">
-            <Stack spacing={1.25}>
+            <Stack spacing={1.1}>
               {data.by_row.map((r) => (
                 <Box key={r.row}>
                   <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
@@ -491,7 +493,7 @@ export default function DashboardPage() {
                   <LinearProgress
                     variant="determinate"
                     value={(r.occupied / r.capacity) * 100}
-                    sx={{ height: 8, mt: 0.5, '& .MuiLinearProgress-bar': { background: 'linear-gradient(90deg, #ff5a6a, #e11d48)', borderRadius: 999 } }}
+                    sx={{ height: 8, mt: 0.5, '& .MuiLinearProgress-bar': { background: 'linear-gradient(90deg, #ff8a96, #ef4454)', borderRadius: 999 } }}
                   />
                 </Box>
               ))}
@@ -507,7 +509,7 @@ export default function DashboardPage() {
                       {h.reason}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      since {formatDateTime(h.placed_at)}
+                      since {formatDateTime(h.placed_at)} · {h.placed_by ?? '—'}
                     </Typography>
                   </Box>
                 </Stack>
@@ -519,43 +521,64 @@ export default function DashboardPage() {
               )}
             </Stack>
           </Section>
-          <Section title="Top products by units">
-            <Table size="small">
-              <TableBody>
-                {data.top_products.map((p) => (
-                  <TableRow key={p.product_name}>
-                    <TableCell>{p.product_name}</TableCell>
-                    <TableCell align="right">{p.quantity.toLocaleString()}</TableCell>
-                  </TableRow>
-                ))}
-                {data.top_products.length === 0 && (
-                  <TableRow>
-                    <TableCell>No stock.</TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
+          <Section title="Top products by units" grow>
+            <Stack spacing={1.1}>
+              {data.top_products.map((p) => {
+                const max = data.top_products[0]?.quantity || 1
+                return (
+                  <Box key={p.product_name}>
+                    <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+                      <Typography variant="body2" noWrap>
+                        {p.product_name}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {p.quantity.toLocaleString()}
+                      </Typography>
+                    </Stack>
+                    <LinearProgress
+                      variant="determinate"
+                      value={(p.quantity / max) * 100}
+                      sx={{ height: 6, mt: 0.5, '& .MuiLinearProgress-bar': { background: 'linear-gradient(90deg, #a5a5ff, #5b5bf0)', borderRadius: 999 } }}
+                    />
+                  </Box>
+                )
+              })}
+              {data.top_products.length === 0 && (
+                <Typography variant="body2" color="text.secondary">
+                  No stock.
+                </Typography>
+              )}
+            </Stack>
           </Section>
-          <Section title="Longest in storage">
+        </Stack>
+      </Box>
+
+      <Inventory />
+
+      <MovementLog />
+
+      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0,1fr)', lg: 'minmax(0, 1fr) minmax(0, 1fr)' }, alignItems: 'stretch' }}>
+        <Stack sx={{ minWidth: 0 }}>
+          <Section title="Longest in storage" grow>
             <Table size="small">
               <TableBody>
                 {data.oldest_pallets.map((p) => (
                   <TableRow key={p.id}>
                     <TableCell sx={{ fontFamily: tokens.mono }}>{p.location}</TableCell>
                     <TableCell sx={{ fontFamily: tokens.mono }}>{p.pallet_number}</TableCell>
-                    <TableCell align="right">{p.days_in_storage} d</TableCell>
+                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{p.product_name}</TableCell>
+                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                      {p.days_in_storage} d
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </Section>
         </Stack>
-      </Box>
-
-      <Inventory />
-      <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0,1fr)', xl: 'minmax(0, 3fr) minmax(0, 2fr)' }, alignItems: 'start' }}>
-        <MovementLog />
-        <HoldHistory />
+        <Stack sx={{ minWidth: 0 }}>
+          <HoldHistory />
+        </Stack>
       </Box>
     </Stack>
   )

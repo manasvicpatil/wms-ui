@@ -1,6 +1,7 @@
 import type {
   Dashboard,
   Hold,
+  OccupancyHistory,
   LoadInput,
   Movement,
   MovementFilters,
@@ -134,6 +135,7 @@ export const api = {
     request<WarehouseResult & { hold: Hold }>(`/api/locations/${code}/hold/`, { method: 'DELETE' }),
   shuttle: () => request<Shuttle>('/api/shuttle/'),
   dashboard: () => request<Dashboard>('/api/dashboard/'),
+  occupancyHistory: (end?: string) => request<OccupancyHistory>(`/api/occupancy-history/${query({ end })}`),
 
   users: () => request<User[]>('/api/users/'),
   createUser: (username: string, password: string, role: Exclude<Role, 'admin'>) =>

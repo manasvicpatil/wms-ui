@@ -17,6 +17,17 @@ test('auditor dashboard matches live state and shows 7 days of history', async (
   await expect(rows.last()).toContainText('live')
   await expect(rows.last().locator('td').nth(1)).toHaveText(String(state.summary.occupied))
   await expect(page.getByTestId('history-definition')).toContainText('end of that day')
+
+  // Week pager: "next" is disabled on the current week; previous loads the week before, next returns.
+  const range = page.getByTestId('history-range')
+  await expect(range).toContainText('this week')
+  await expect(page.getByRole('button', { name: 'Next week' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Previous week' }).click()
+  await expect(range).not.toContainText('this week')
+  await expect(page.locator('[data-testid^="history-bar-"]')).toHaveCount(7)
+  await expect(rows.last()).not.toContainText('live')
+  await page.getByRole('button', { name: 'Next week' }).click()
+  await expect(range).toContainText('this week')
   await expect(page.getByTestId('inventory-table').locator('tbody tr')).toHaveCount(Math.max(state.summary.occupied, 1))
   await api.dispose()
 })

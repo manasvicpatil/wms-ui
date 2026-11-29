@@ -15,7 +15,7 @@ shuttle status, self-service profiles, and admin user management.
 | Design | [DESIGN.md](./DESIGN.md) |
 | AI usage | [AI_USAGE.md](./AI_USAGE.md) |
 
-**Stack:** React 19 + TypeScript + Vite, Material UI (custom frosted-glass theme), Recharts, React Router, Geist font (bundled via Fontsource, no external font requests) ·
+**Stack:** React 19 + TypeScript + Vite, Material UI (custom frosted-glass theme), custom CSS pill chart, React Router, Geist font (bundled via Fontsource, no external font requests) ·
 Django 5.1 + Django REST Framework · SQLite (local) / PostgreSQL (hosted) ·
 Playwright (Chromium).
 
@@ -102,7 +102,7 @@ suite exits non-zero on any failure and needs no input.
 | `auth-and-roles` | wrong password; per-role navigation and Load button; auditor blocked from `/users` in UI **and** from load/users in the API (state unchanged); technician blocked from dashboard (UI + API); unauthenticated API → 401, `/health/` public |
 | `warehouse-operations` | 25 cells, legend, A1 marked transfer, cell counts equal API summary, text labels besides colour; pallet details on select (auditor has no Unload); full load-through-dialog → toast, cell turns occupied, server state + attribution checked → unload with confirmation → cell free, shuttle last task updated; client validation (bad barcode / qty 0 / no location) and server-side duplicate pallet rejection with no state change; **stale unload** refused after another session swapped the pallet; **cross-session update visible within 5 s**; phone viewport: whole grid fits the screen width, selecting a cell scrolls its details into view, Load dialog is usable |
 | `warehouse-operations` (holds) | reason required; held tile turns yellow with reason shown; held location missing from Load destinations; API load → 409 `location_on_hold`; auditor cannot release (403); release returns it to free |
-| `dashboard-shuttle-users` | dashboard counts (incl. on hold) equal live state, 7 history rows, today's row is live; movement log filtered by pallet search, type and an empty past date range, inventory search; own profile name + picture upload saved and shown in the header, wrong current password rejected; shuttle page shows DB values; admin creates technician (weak password rejected first), new user signs in elsewhere, admin removes access → open session is kicked to login and login returns 401 |
+| `dashboard-shuttle-users` | dashboard counts (incl. on hold) equal live state, 7 history rows, today's row is live, week pager (previous / next) works; movement log filtered by pallet search, type and an empty past date range, inventory search; own profile name + picture upload saved and shown in the header, wrong current password rejected; shuttle page shows DB values; admin creates technician (weak password rejected first), new user signs in elsewhere, admin removes access → open session is kicked to login and login returns 401 |
 
 **Data preparation and repeatability.** Tests never rely on fixed pallet
 positions. They look up free locations through the API, create pallets with
@@ -119,7 +119,7 @@ client-side validation in the Load dialog); it is fixed.
 
 ### API unit/integration tests (API repo)
 
-`python manage.py test` — 33 tests, all passing.
+`python manage.py test` — 34 tests, all passing.
 
 ## Deploying (free tier, no payment card)
 

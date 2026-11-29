@@ -139,3 +139,12 @@ export interface PalletFilters {
   loaded_from?: string
   loaded_to?: string
 }
+
+export interface OccupancyHistory {
+  end: string
+  days: number
+  today: string
+  earliest: string
+  capacity: number
+  history: HistoryPoint[]
+}
