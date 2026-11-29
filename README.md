@@ -10,8 +10,8 @@ shuttle status, self-service profiles, and admin user management.
 | --- | --- |
 | UI repository (this repo) | https://github.com/manasvicpatil/wms-ui |
 | API repository | https://github.com/manasvicpatil/wms-api — setup: [API README](https://github.com/manasvicpatil/wms-api#readme) |
-| Hosted UI / login | `<HOSTED_UI_URL>/login` |
-| Hosted API | `<HOSTED_API_URL>` (health: `/health/`) |
+| Hosted UI / login | [https://wms-ui-eight.vercel.app/login](https://wms-ui-eight.vercel.app/login) |
+| Hosted API | [https://wms-api-tn94.onrender.com](https://wms-api-tn94.onrender.com) (health: [`/health/`](https://wms-api-tn94.onrender.com/health/)) |
 | Design | [DESIGN.md](./DESIGN.md) |
 | AI usage | [AI_USAGE.md](./AI_USAGE.md) |
 
